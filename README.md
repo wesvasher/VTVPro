@@ -13,7 +13,7 @@ A native Mac app for capturing video from any capture device, webcam or camera y
 
 ## Download
 
-Get the latest `.dmg` from [Releases](https://github.com/wesvasher/VTVPro/releases/latest), open it and drag VTVPro to Applications. It needs macOS 15 or later and runs on Apple silicon and Intel Macs.
+**[Download the latest VTVPro DMG](https://github.com/wesvasher/VTVPro/releases/latest)**, open it and drag VTVPro to Applications. It needs macOS 15 or later and runs on Apple silicon and Intel Macs.
 
 VTVPro isn't notarized by Apple yet, so macOS blocks it the first time. Open it once, then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
 
@@ -41,13 +41,7 @@ Recordings and snapshots go to your Desktop unless you choose another folder und
 | ⇧⌘M | Listen to the sound, or mute it |
 | ⌥⌘I | Show or hide settings |
 
-## Why is my 4K device slower than its box says?
-
-Many inexpensive "4K" USB capture devices accept a 4K signal over HDMI but send less than that to the computer. VTVPro lists only what the device really offers over USB. For example, the MacroSilicon-based device VTVPro was first tested with (USB ID `345f:2131`) offers 3840 × 2160 at 18 fps only, 2560 × 1440 at up to 30 fps and 1920 × 1080 at up to 60 fps.
-
-With a 24 fps camera, that device drops about one frame in four at 4K, so motion looks uneven. At 1440p30 or 1080p60 every camera frame gets through, with some repeated to fill the gaps.
-
-### Recording at the source's own frame rate
+## Recording at the source's own frame rate
 
 **Frame rate** starts on **Source**. VTVPro captures at the fastest rate the chosen size allows, works out what the source really runs at from which frames are new, and records at that rate without the repeats. It knows 23.976, 24, 25, 29.97, 30, 50, 59.94 and 60 fps; anything else is recorded frame for frame.
 
