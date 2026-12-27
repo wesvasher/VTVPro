@@ -4,6 +4,7 @@ Native macOS (15+) SwiftUI and AVFoundation video capture app. Public repo, Poly
 
 - The Xcode project is generated from `project.yml` by XcodeGen. Never edit or commit `VTVPro.xcodeproj`.
 - `scripts/build.sh` builds Debug and launches (`--no-open`, `--release`). `scripts/test.sh` runs the tests.
+- Releases: bump `MARKETING_VERSION` in `project.yml`, commit, run `scripts/make-dmg.sh`, then `gh release create vX.Y.Z dist/VTVPro-X.Y.Z.dmg`. Builds are ad-hoc signed, not notarized (no Developer ID yet).
 - `Config/Local.xcconfig` (gitignored) holds this Mac's signing identity, which keeps camera permission across rebuilds.
 
 ## Layout

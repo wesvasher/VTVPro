@@ -11,6 +11,12 @@ A native Mac app for capturing video from any capture device, webcam or camera y
 - **Snapshots.** Save the current frame as a full-size PNG.
 - **Careful with your footage.** Recording stops and saves if the disk is nearly full, the device is unplugged, or you quit.
 
+## Download
+
+Get the latest `.dmg` from [Releases](https://github.com/wesvasher/VTVPro/releases/latest), open it and drag VTVPro to Applications. It needs macOS 15 or later and runs on Apple silicon and Intel Macs.
+
+VTVPro isn't notarized by Apple yet, so macOS blocks it the first time. Open it once, then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+
 ## Build
 
 Requires macOS 15 or later, Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).

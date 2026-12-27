@@ -25,12 +25,29 @@ import Testing
         let frames = recorder.frames
         let saved: URL = try await withCheckedThrowingContinuation { c in recorder.finish { c.resume(with: $0) } }
 
-        let track = try #require(try await AVURLAsset(url: saved).loadTracks(withMediaType: .video).first)
+        let asset = AVURLAsset(url: saved)
+        let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
         let (naturalSize, formats, scale) = try await track.load(.naturalSize, .formatDescriptions, .naturalTimeScale)
         #expect(naturalSize == CGSize(width: 1280, height: 720))
         #expect(formats.first?.mediaSubType.rawValue == codec.type.fourCC)
         #expect(scale == 90_000)
         #expect(frames > 0)
+
+        // The picture itself survives: frames were made 5 levels brighter each time.
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange])
+        reader.add(output)
+        reader.startReading()
+        var levels: [Int] = []
+        while let buffer = output.copyNextSampleBuffer() {
+            guard let image = buffer.imageBuffer else { continue }
+            CVPixelBufferLockBaseAddress(image, .readOnly)
+            let middle = CVPixelBufferGetBaseAddressOfPlane(image, 0)! + CVPixelBufferGetBytesPerRowOfPlane(image, 0) * 360 + 640
+            levels.append(Int(middle.load(as: UInt8.self)))
+            CVPixelBufferUnlockBaseAddress(image, .readOnly)
+        }
+        #expect(levels.count == frames)
+        #expect(abs((levels.first ?? 0) - 60) <= 6 && abs((levels.last ?? 0) - 145) <= 6, "\(levels)")
     }
 
     /// 24 fps carried in 60: frames show for two and three refreshes in turn.
