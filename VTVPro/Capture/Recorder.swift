@@ -8,8 +8,12 @@ final class Recorder: @unchecked Sendable {
     private let audio: AVAssetWriterInput?
     private var start: CMTime?
     private var end = CMTime.zero
+    private var cadence: FilmCadence?
+    private var lastKept: CMSampleBuffer?
     private(set) var skippedFrames = 0
     private(set) var frames = 0
+    /// Film slots filled by showing the frame before again, because no new one came.
+    private(set) var filledFrames = 0
 
     var seconds: Double { start.map { (end - $0).seconds } ?? 0 }
     var error: Error? { writer.status == .failed ? writer.error : nil }
@@ -18,12 +22,14 @@ final class Recorder: @unchecked Sendable {
          format: CMFormatDescription?, audioChannels: Int?) throws {
         self.url = url
         writer = try AVAssetWriter(outputURL: url, fileType: settings.effectiveContainer.fileType)
-        let output = settings.videoOutput(resolution, fps: fps)
+        let film = settings.effectiveFilmRate(signalFPS: fps)
+        cadence = film.map(FilmCadence.init)
+        let output = settings.videoOutput(resolution, fps: settings.recordedFPS(signalFPS: fps))
         guard writer.canApply(outputSettings: output, forMediaType: .video) else { throw CaptureError.unsupportedCodec }
         video = AVAssetWriterInput(mediaType: .video, outputSettings: output, sourceFormatHint: format)
         video.expectsMediaDataInRealTime = true
         // The default of 600 can't express 18 or 59.94 fps evenly.
-        video.mediaTimeScale = 90_000
+        video.mediaTimeScale = film == nil ? 90_000 : FilmRate.timescale
         writer.add(video)
         if let audioChannels {
             let input = AVAssetWriterInput(mediaType: .audio, outputSettings: settings.audioOutput(channels: audioChannels))
@@ -40,8 +46,31 @@ final class Recorder: @unchecked Sendable {
         guard writer.startWriting() else { throw writer.error ?? CaptureError.unsupportedCodec }
     }
 
-    func append(video buffer: CMSampleBuffer) {
+    /// `isNew` is false when the picture repeats the one before. Only film rates use it.
+    func append(video buffer: CMSampleBuffer, isNew: Bool = true) {
         guard writer.status == .writing else { return }
+        guard let rate = cadence?.rate, let place = cadence?.place(at: buffer.presentationTimeStamp.seconds, isNew: isNew) else {
+            write(buffer)
+            return
+        }
+        for slot in place.fill {
+            if let lastKept, let copy = retimed(lastKept, to: slot, rate) { write(copy); filledFrames += 1 }
+        }
+        if let slot = place.slot, let copy = retimed(buffer, to: slot, rate) {
+            write(copy)
+            lastKept = buffer
+        }
+    }
+
+    private func retimed(_ buffer: CMSampleBuffer, to slot: Int, _ rate: FilmRate) -> CMSampleBuffer? {
+        let base = start ?? CMTimeConvertScale(buffer.presentationTimeStamp, timescale: FilmRate.timescale, method: .default)
+        let time = base + CMTime(value: Int64(slot) * rate.frameTicks, timescale: FilmRate.timescale)
+        let timing = CMSampleTimingInfo(duration: CMTime(value: rate.frameTicks, timescale: FilmRate.timescale),
+                                        presentationTimeStamp: time, decodeTimeStamp: .invalid)
+        return try? CMSampleBuffer(copying: buffer, withNewTiming: [timing])
+    }
+
+    private func write(_ buffer: CMSampleBuffer) {
         let time = buffer.presentationTimeStamp
         if start == nil {
             writer.startSession(atSourceTime: time)

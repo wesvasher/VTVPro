@@ -76,8 +76,23 @@ struct SettingsPanel: View {
         }
     }
 
+    private var filmNote: String {
+        if !model.canRecordFilm {
+            "To record a 24 fps source, choose a video mode of 30 fps or more. Slower modes lose some of its frames."
+        } else if model.settings.filmRate != nil {
+            "Leaves out the frames your device repeats. Most cameras’ 24p is really 23.976 fps."
+        } else {
+            "For a camera or player that runs at 24 fps: records only its real frames, without the repeats."
+        }
+    }
+
     @ViewBuilder private var recording: some View {
-        Section("Recording") {
+        Section {
+            Picker("24 fps source", selection: $model.settings.filmRate) {
+                Text("Off").tag(FilmRate?.none)
+                ForEach(FilmRate.allCases) { Text($0.label).tag(FilmRate?.some($0)) }
+            }
+            .disabled(!model.canRecordFilm)
             Picker("Codec", selection: $model.settings.codec) {
                 ForEach(RecordingCodec.allCases) { Text($0.label).tag($0) }
             }
@@ -103,6 +118,10 @@ struct SettingsPanel: View {
             LabeledContent("Save to") {
                 Button(model.folder.lastPathComponent) { model.chooseFolder() }.help(model.folder.path)
             }
+        } header: {
+            Text("Recording")
+        } footer: {
+            Text(filmNote).foregroundStyle(.secondary)
         }
         Section {
             LabeledContent("Video bit rate", value: "\(model.settings.codec.isProRes ? "About " : "")\(model.estimatedBitRate / 1_000_000) Mbps")

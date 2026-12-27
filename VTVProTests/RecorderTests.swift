@@ -33,7 +33,35 @@ import Testing
         #expect(frames > 0)
     }
 
-    private func sample(_ size: Resolution, frame: Int) throws -> CMSampleBuffer {
+    /// 24 fps carried in 60: frames show for two and three refreshes in turn.
+    @Test(arguments: FilmRate.allCases) func filmRateIsEven(rate: FilmRate) async throws {
+        var settings = RecordingSettings()
+        settings.filmRate = rate
+        let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let recorder = try Recorder(url: url, settings: settings, resolution: Resolution(width: 1280, height: 720), fps: 60, format: nil, audioChannels: nil)
+        for refresh in 0..<60 {
+            let isNew = [0, 2].contains(refresh % 5)
+            recorder.append(video: try sample(Resolution(width: 1280, height: 720), frame: refresh, fps: 60), isNew: isNew)
+            try await Task.sleep(for: .milliseconds(8))
+        }
+        #expect(recorder.frames == 24 && recorder.filledFrames == 0 && recorder.skippedFrames == 0)
+        let saved: URL = try await withCheckedThrowingContinuation { c in recorder.finish { c.resume(with: $0) } }
+
+        let asset = AVURLAsset(url: saved)
+        let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange])
+        reader.add(output)
+        reader.startReading()
+        var times: [CMTime] = []
+        while let buffer = output.copyNextSampleBuffer() { if buffer.imageBuffer != nil { times.append(buffer.presentationTimeStamp) } }
+        #expect(times.count == 24)
+        let frame = CMTime(value: rate.frameTicks, timescale: 24_000)
+        #expect(zip(times.dropFirst(), times).allSatisfy { $0 - $1 == frame })
+    }
+
+    private func sample(_ size: Resolution, frame: Int, fps: CMTimeScale = 18) throws -> CMSampleBuffer {
         var pixels: CVPixelBuffer?
         CVPixelBufferCreate(nil, size.width, size.height, kCVPixelFormatType_422YpCbCr8_yuvs,
                             [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &pixels)
@@ -42,8 +70,8 @@ import Testing
         memset(CVPixelBufferGetBaseAddress(image), Int32(60 + frame * 5), CVPixelBufferGetDataSize(image))
         CVPixelBufferUnlockBaseAddress(image, [])
         return try CMSampleBuffer(imageBuffer: image, formatDescription: CMVideoFormatDescription(imageBuffer: image),
-                                  sampleTiming: CMSampleTimingInfo(duration: CMTime(value: 1, timescale: 18),
-                                                                   presentationTimeStamp: CMTime(value: CMTimeValue(frame), timescale: 18),
+                                  sampleTiming: CMSampleTimingInfo(duration: CMTime(value: 1, timescale: fps),
+                                                                   presentationTimeStamp: CMTime(value: CMTimeValue(frame), timescale: fps),
                                                                    decodeTimeStamp: .invalid))
     }
 }

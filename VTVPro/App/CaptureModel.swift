@@ -52,9 +52,12 @@ final class CaptureModel {
     var isRecording: Bool { recordingState == .recording }
     var isBusy: Bool { recordingState != .idle }
     var videoDevice: DeviceInfo? { videoDevices.first { $0.id == videoID } }
+    var canRecordFilm: Bool { FilmRate.isAvailable(at: mode?.fps ?? 0) }
+    /// The film rate in use, given the current video mode.
+    var activeFilmRate: FilmRate? { mode.flatMap { settings.effectiveFilmRate(signalFPS: $0.fps) } }
     var canRecord: Bool { recordingState == .idle && status.resolution != nil }
 
-    var estimatedBitRate: Int { mode.map { settings.bitRate($0.resolution, fps: $0.fps) } ?? 0 }
+    var estimatedBitRate: Int { mode.map { settings.bitRate($0.resolution, fps: settings.recordedFPS(signalFPS: $0.fps)) } ?? 0 }
     var remainingSeconds: Double? {
         guard estimatedBitRate > 0 else { return nil }
         return max(0, Double(freeBytes - Self.minimumFreeBytes)) * 8 / Double(estimatedBitRate + 256_000)
@@ -240,6 +243,7 @@ final class CaptureModel {
             lastSaved = result.url
             lastSavedDetail = "\(Self.time(result.seconds)), \(result.frames) frames"
                 + (result.droppedFrames > 0 ? ", \(result.droppedFrames) dropped" : "")
+                + (result.filledFrames > 0 ? ", \(result.filledFrames) filled" : "")
         } catch {
             errorMessage = errorMessage ?? error.localizedDescription
         }

@@ -13,6 +13,8 @@ struct CaptureStatus: Equatable, Sendable {
     var resolution: Resolution?
     var pixelFormat: UInt32 = 0
     var fps = 0.0
+    /// Frames per second that differ from the one before. Nil when not measured.
+    var newFPS: Double?
     var droppedFrames = 0
     /// Per channel, in dBFS.
     var audioLevels: [Float] = []
@@ -41,6 +43,8 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     private var recorder: Recorder?
     private var pending: (url: URL, settings: RecordingSettings, fps: Double, hasAudio: Bool)?
     private var frameTimes: [Double] = []
+    private var newFrameTimes: [Double] = []
+    private var detector: RepeatDetector?
     private var audioChannels: Int?
     private var dropBase = 0
     private var snapshot: (@Sendable (CGImage?) -> Void)?
@@ -70,6 +74,8 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         if session.isRunning { session.stopRunning() }
         mediaQueue.sync {
             frameTimes = []
+            newFrameTimes = []
+            detector = FilmRate.isAvailable(at: configuration.mode?.fps ?? 0) ? RepeatDetector() : nil
             audioChannels = nil
         }
         status.withLock { $0 = CaptureStatus() }
@@ -146,6 +152,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         var seconds: Double
         var frames: Int
         var droppedFrames: Int
+        var filledFrames: Int
     }
 
     func stopRecording() async throws -> Finished {
@@ -159,7 +166,8 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
                 }
                 self.recorder = nil
                 let info = Finished(url: recorder.url, seconds: recorder.seconds, frames: recorder.frames,
-                                    droppedFrames: status.withLock { $0.droppedFrames } - dropBase)
+                                    droppedFrames: status.withLock { $0.droppedFrames } - dropBase,
+                                    filledFrames: recorder.filledFrames)
                 recorder.finish { continuation.resume(with: $0.map { _ in info }) }
             }
         }
@@ -206,9 +214,10 @@ extension CaptureEngine: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
         guard let image = buffer.imageBuffer else { return }
         let resolution = Resolution(width: CVPixelBufferGetWidth(image), height: CVPixelBufferGetHeight(image))
         let pixelFormat = CVPixelBufferGetPixelFormatType(image)
+        let isNew = detector?.isNew(image) ?? true
         beginPending(buffer, resolution)
         let skipped = recorder?.skippedFrames ?? 0
-        recorder?.append(video: buffer)
+        recorder?.append(video: buffer, isNew: isNew)
         let newlySkipped = (recorder?.skippedFrames ?? 0) - skipped
 
         let time = buffer.presentationTimeStamp.seconds
@@ -216,12 +225,17 @@ extension CaptureEngine: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
         frameTimes.removeAll { $0 < time - 2 }
         let span = time - (frameTimes.first ?? time)
         let fps = span > 0 ? Double(frameTimes.count - 1) / span : 0
+        if isNew { newFrameTimes.append(time) }
+        newFrameTimes.removeAll { $0 < time - 2 }
+        let newSpan = (newFrameTimes.last ?? 0) - (newFrameTimes.first ?? 0)
+        let newFPS = detector == nil ? nil : newSpan > 0 ? Double(newFrameTimes.count - 1) / newSpan : 0
         let seconds = recorder?.seconds ?? 0
         let failure = recorder?.error?.localizedDescription
         status.withLock {
             $0.resolution = resolution
             $0.pixelFormat = pixelFormat
             $0.fps = fps
+            $0.newFPS = newFPS
             $0.droppedFrames += newlySkipped
             $0.recordedSeconds = seconds
             if let failure { $0.writerError = failure }
