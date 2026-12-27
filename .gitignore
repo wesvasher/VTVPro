@@ -1,0 +1,12 @@
+.DS_Store
+._*
+# Generated from project.yml by XcodeGen
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+DerivedData/
+build/
+dist/
+*.dmg
+# Per-Mac signing settings
+Config/Local.xcconfig

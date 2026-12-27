@@ -1,0 +1,12 @@
+// By default builds are ad-hoc signed, which works on any Mac but gives every
+// build a new identity, so macOS asks for camera access again after a rebuild.
+// To avoid that, create Config/Local.xcconfig (gitignored) with:
+//
+//   CODE_SIGN_IDENTITY = Apple Development
+//   DEVELOPMENT_TEAM = ABCDE12345
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =
+ENABLE_HARDENED_RUNTIME = YES
+
+#include? "Local.xcconfig"
