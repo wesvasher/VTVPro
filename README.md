@@ -6,7 +6,7 @@ A native Mac app for capturing video from any capture device, webcam or camera y
 - **What's really arriving.** The live size, frame rate and dropped frames are measured from the video itself.
 - **Hardware image controls.** Brightness, contrast, saturation, hue and more, adjusted inside USB (UVC) devices that support them.
 - **Recording.** HEVC, H.264 or ProRes 422 (Standard, LT, Proxy), in `.mov` or `.mp4`, with adjustable bit rate and AAC or uncompressed audio.
-- **True 24 fps.** Recovers the real frames of a 24 fps camera or player from a 30 or 60 fps signal and leaves out the repeats.
+- **Records at the source's frame rate.** Works out what your camera or player really sends and leaves out the frames the device repeats, so 24p comes out as true 24p.
 - **Sound.** The matching audio input is picked for you. Level meters and live listening are built in.
 - **Snapshots.** Save the current frame as a full-size PNG.
 - **Careful with your footage.** Recording stops and saves if the disk is nearly full, the device is unplugged, or you quit.
@@ -24,6 +24,8 @@ scripts/build.sh
 
 The first launch asks for camera and microphone access; macOS treats capture devices as cameras. To keep that permission across rebuilds, set up signing as described in `Config/Signing.xcconfig`.
 
+Recordings and snapshots go to your Desktop unless you choose another folder under **Save to**. macOS asks for permission the first time.
+
 ## Shortcuts
 
 | | |
@@ -39,9 +41,13 @@ Many inexpensive "4K" USB capture devices accept a 4K signal over HDMI but send 
 
 With a 24 fps camera, that device drops about one frame in four at 4K, so motion looks uneven. At 1440p30 or 1080p60 every camera frame gets through, with some repeated to fill the gaps.
 
-### Recording true 24 fps
+### Recording at the source's own frame rate
 
-Pick a mode of 30 fps or more, then set **24 fps source** to 23.976 (what most cameras mean by 24p) or 24. VTVPro compares each frame with the one before, drops the repeats, and writes the rest at an even rate. If a new frame doesn't arrive in time, the last one is shown again so sound stays in sync; the count appears as “filled” when you stop. A few filled frames every couple of minutes means the other rate is probably the right one.
+**Frame rate** starts on **Source**. VTVPro captures at the fastest rate the chosen size allows, works out what the source really runs at from which frames are new, and records at that rate without the repeats. It knows 23.976, 24, 25, 29.97, 30, 50, 59.94 and 60 fps; anything else is recorded frame for frame.
+
+- 23.976 and 24 fps differ by one frame in 1,000, so telling them apart can take up to a minute of video. Until then VTVPro uses 23.976, which is what most cameras mean by 24p.
+- The rate is set when recording starts. If the source later speeds up, VTVPro switches to recording every frame. If a frame doesn't arrive in time, the last one is shown again so sound stays in sync; the count appears as “filled” when you stop.
+- You can also choose a fixed rate, or 23.976 or 24 fps film.
 
 ## License
 

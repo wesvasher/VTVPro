@@ -34,12 +34,11 @@ import Testing
     }
 
     /// 24 fps carried in 60: frames show for two and three refreshes in turn.
-    @Test(arguments: FilmRate.allCases) func filmRateIsEven(rate: FilmRate) async throws {
-        var settings = RecordingSettings()
-        settings.filmRate = rate
+    @Test(arguments: SourceRate.film) func filmRateIsEven(rate: SourceRate) async throws {
+        let settings = RecordingSettings()
         let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).mov")
         defer { try? FileManager.default.removeItem(at: url) }
-        let recorder = try Recorder(url: url, settings: settings, resolution: Resolution(width: 1280, height: 720), fps: 60, format: nil, audioChannels: nil)
+        let recorder = try Recorder(url: url, settings: settings, resolution: Resolution(width: 1280, height: 720), fps: 60, rate: rate, format: nil, audioChannels: nil)
         for refresh in 0..<60 {
             let isNew = [0, 2].contains(refresh % 5)
             recorder.append(video: try sample(Resolution(width: 1280, height: 720), frame: refresh, fps: 60), isNew: isNew)
@@ -57,8 +56,24 @@ import Testing
         var times: [CMTime] = []
         while let buffer = output.copyNextSampleBuffer() { if buffer.imageBuffer != nil { times.append(buffer.presentationTimeStamp) } }
         #expect(times.count == 24)
-        let frame = CMTime(value: rate.frameTicks, timescale: 24_000)
+        let frame = CMTime(value: rate.ticks, timescale: SourceRate.timescale)
         #expect(zip(times.dropFirst(), times).allSatisfy { $0 - $1 == frame })
+    }
+
+    /// A source that jumps from 24 to 60 fps mid-recording keeps its extra frames.
+    @Test func adaptsWhenTheSourceSpeedsUp() async throws {
+        let size = Resolution(width: 640, height: 360)
+        let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).mov")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let recorder = try Recorder(url: url, settings: RecordingSettings(), resolution: size, fps: 60, rate: .fps24, adapts: true,
+                                    format: nil, audioChannels: nil)
+        for refresh in 0..<120 {
+            let isNew = refresh >= 60 || [0, 2].contains(refresh % 5)
+            recorder.append(video: try sample(size, frame: refresh, fps: 60), isNew: isNew)
+            try await Task.sleep(for: .milliseconds(8))
+        }
+        #expect(recorder.frames >= 24 + 60 - 8 && recorder.error == nil)
+        _ = try await withCheckedThrowingContinuation { c in recorder.finish { c.resume(with: $0) } }
     }
 
     private func sample(_ size: Resolution, frame: Int, fps: CMTimeScale = 18) throws -> CMSampleBuffer {

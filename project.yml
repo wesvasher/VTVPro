@@ -28,6 +28,7 @@ targets:
         INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 Wes Vasher. PolyForm Noncommercial License 1.0.0."
         INFOPLIST_KEY_NSCameraUsageDescription: "VTVPro shows and records video from the capture device or camera you choose."
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "VTVPro records audio from the capture device or microphone you choose."
+        INFOPLIST_KEY_NSDesktopFolderUsageDescription: "VTVPro saves your recordings and snapshots to the Desktop unless you choose another folder."
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_ENTITLEMENTS: VTVPro/VTVPro.entitlements

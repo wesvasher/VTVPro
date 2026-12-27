@@ -61,9 +61,8 @@ private struct StatusBadge: View {
                 if model.isRecording { Circle().fill(.red).frame(width: 8, height: 8) }
                 Text(verbatim: "\(resolution.width)×\(resolution.height)")
                 Text(String(format: "%.1f fps", model.status.fps))
-                if let film = model.activeFilmRate, let new = model.status.newFPS {
-                    Text(String(format: "%.1f new → ", new) + film.label)
-                        .help("New pictures arriving each second, and the rate being recorded")
+                if let rate = model.recordedRate {
+                    Text("→ \(rate.label)").help("The rate being recorded, without the frames the device repeats")
                 }
                 Text(VideoMode.label(pixelFormat: model.status.pixelFormat))
                 if model.status.droppedFrames > 0 {

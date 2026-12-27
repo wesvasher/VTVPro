@@ -47,16 +47,10 @@ struct RecordingSettings: Codable, Equatable, Sendable {
     var customMegabits = 50.0
     var container = RecordingContainer.mov
     var losslessAudio = false
-    /// Keep only the source's real film frames. Optional so older saved settings still load.
-    var filmRate: FilmRate?
 
     /// ProRes only goes in QuickTime files.
     var effectiveContainer: RecordingContainer { codec.isProRes ? .mov : container }
     var effectiveLosslessAudio: Bool { losslessAudio && effectiveContainer == .mov }
-
-    /// The film rate, if the signal is fast enough to carry it.
-    func effectiveFilmRate(signalFPS: Double) -> FilmRate? { FilmRate.isAvailable(at: signalFPS) ? filmRate : nil }
-    func recordedFPS(signalFPS: Double) -> Double { effectiveFilmRate(signalFPS: signalFPS)?.fps ?? signalFPS }
 
     /// Video bits per second. Exact for HEVC and H.264's target, an estimate for ProRes.
     func bitRate(_ resolution: Resolution, fps: Double) -> Int {

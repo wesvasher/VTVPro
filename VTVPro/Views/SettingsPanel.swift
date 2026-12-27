@@ -14,23 +14,52 @@ struct SettingsPanel: View {
     }
 
     @ViewBuilder private var video: some View {
-        Section("Video") {
+        Section {
             Picker("Device", selection: Binding(get: { model.videoID }, set: { model.selectVideo($0) })) {
                 if model.videoDevices.isEmpty { Text("None").tag(String?.none) }
                 ForEach(model.videoDevices) { Text($0.name).tag(String?.some($0.id)) }
             }
             if let mode = model.mode {
-                Picker("Resolution", selection: Binding(get: { mode.resolution }, set: { model.selectMode(resolution: $0) })) {
+                Picker("Resolution", selection: Binding(get: { mode.resolution }, set: { model.selectResolution($0) })) {
                     ForEach(model.modes.resolutions, id: \.self) { Text($0.label).tag($0) }
                 }
-                Picker("Frame rate", selection: Binding(get: { mode.fps }, set: { model.selectMode(fps: $0) })) {
-                    ForEach(model.modes.rates(at: mode.resolution), id: \.self) { Text(VideoMode.fpsLabel($0)).tag($0) }
+                let rates = model.modes.rates(at: mode.resolution)
+                Picker("Frame rate", selection: Binding(get: { model.frameRate }, set: { model.selectFrameRate($0) })) {
+                    Text("Source").tag(FrameRateChoice.source)
+                    Divider()
+                    ForEach(rates, id: \.self) { Text(VideoMode.fpsLabel($0)).tag(FrameRateChoice.signal($0)) }
+                    if SourceRate.carriesFilm(rates.first ?? 0) {
+                        Divider()
+                        ForEach(SourceRate.film) { Text("\($0.label) film").tag(FrameRateChoice.film($0)) }
+                    }
                 }
-                Picker("Color", selection: Binding(get: { mode.pixelFormat }, set: { model.selectMode(pixelFormat: $0) })) {
+                Picker("Color", selection: Binding(get: { mode.pixelFormat }, set: { model.selectPixelFormat($0) })) {
                     ForEach(model.modes.pixelFormats(at: mode.resolution, fps: mode.fps), id: \.self) {
                         Text(VideoMode.label(pixelFormat: $0)).tag($0)
                     }
                 }
+            }
+        } header: {
+            Text("Video")
+        } footer: {
+            if let note = frameRateNote { Text(note).foregroundStyle(.secondary) }
+        }
+    }
+
+    private var frameRateNote: String? {
+        guard let mode = model.mode else { return nil }
+        let signal = VideoMode.fpsLabel(mode.fps)
+        switch model.frameRate {
+        case .signal: return nil
+        case .film(let rate): return "Keeps only new frames and saves them at an even \(rate.label)."
+        case .source:
+            if !SourceRate.carriesFilm(mode.fps) {
+                return "This size tops out at \(signal) on this device, so a faster source loses frames. A smaller size may keep them all."
+            }
+            switch model.status.source {
+            case .measuring: return "Measuring the source…"
+            case .signal: return "Recording every frame the device sends."
+            case .rate(let rate): return "Source runs at \(rate.label). Repeated frames are left out."
             }
         }
     }
@@ -76,23 +105,8 @@ struct SettingsPanel: View {
         }
     }
 
-    private var filmNote: String {
-        if !model.canRecordFilm {
-            "To record a 24 fps source, choose a video mode of 30 fps or more. Slower modes lose some of its frames."
-        } else if model.settings.filmRate != nil {
-            "Leaves out the frames your device repeats. Most cameras’ 24p is really 23.976 fps."
-        } else {
-            "For a camera or player that runs at 24 fps: records only its real frames, without the repeats."
-        }
-    }
-
     @ViewBuilder private var recording: some View {
-        Section {
-            Picker("24 fps source", selection: $model.settings.filmRate) {
-                Text("Off").tag(FilmRate?.none)
-                ForEach(FilmRate.allCases) { Text($0.label).tag(FilmRate?.some($0)) }
-            }
-            .disabled(!model.canRecordFilm)
+        Section("Recording") {
             Picker("Codec", selection: $model.settings.codec) {
                 ForEach(RecordingCodec.allCases) { Text($0.label).tag($0) }
             }
@@ -118,10 +132,6 @@ struct SettingsPanel: View {
             LabeledContent("Save to") {
                 Button(model.folder.lastPathComponent) { model.chooseFolder() }.help(model.folder.path)
             }
-        } header: {
-            Text("Recording")
-        } footer: {
-            Text(filmNote).foregroundStyle(.secondary)
         }
         Section {
             LabeledContent("Video bit rate", value: "\(model.settings.codec.isProRes ? "About " : "")\(model.estimatedBitRate / 1_000_000) Mbps")

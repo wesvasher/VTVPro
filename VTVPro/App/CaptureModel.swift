@@ -35,6 +35,7 @@ final class CaptureModel {
     var showsInspector = true
 
     var settings: RecordingSettings { didSet { save(settings, "recordingSettings") } }
+    private(set) var frameRate: FrameRateChoice { didSet { save(frameRate, "frameRate") } }
     var folder: URL { didSet { defaults.set(folder.path, forKey: "folder"); updateFreeSpace() } }
     var isMonitoring = false { didSet { applyVolume() } }
     var volume = 0.8 { didSet { applyVolume(); defaults.set(volume, forKey: "volume") } }
@@ -52,12 +53,17 @@ final class CaptureModel {
     var isRecording: Bool { recordingState == .recording }
     var isBusy: Bool { recordingState != .idle }
     var videoDevice: DeviceInfo? { videoDevices.first { $0.id == videoID } }
-    var canRecordFilm: Bool { FilmRate.isAvailable(at: mode?.fps ?? 0) }
-    /// The film rate in use, given the current video mode.
-    var activeFilmRate: FilmRate? { mode.flatMap { settings.effectiveFilmRate(signalFPS: $0.fps) } }
+    /// The rate recordings are saved at, when it isn't simply every frame the device sends.
+    var recordedRate: SourceRate? {
+        switch frameRate {
+        case .signal: nil
+        case .film(let rate): rate
+        case .source: if case .rate(let rate) = status.source { rate } else { nil }
+        }
+    }
     var canRecord: Bool { recordingState == .idle && status.resolution != nil }
 
-    var estimatedBitRate: Int { mode.map { settings.bitRate($0.resolution, fps: settings.recordedFPS(signalFPS: $0.fps)) } ?? 0 }
+    var estimatedBitRate: Int { mode.map { settings.bitRate($0.resolution, fps: recordedRate?.fps ?? $0.fps) } ?? 0 }
     var remainingSeconds: Double? {
         guard estimatedBitRate > 0 else { return nil }
         return max(0, Double(freeBytes - Self.minimumFreeBytes)) * 8 / Double(estimatedBitRate + 256_000)
@@ -66,8 +72,9 @@ final class CaptureModel {
     init() {
         let defaults = UserDefaults.standard
         settings = Self.load("recordingSettings") ?? RecordingSettings()
+        frameRate = Self.load("frameRate") ?? .source
         folder = defaults.string(forKey: "folder").map { URL(fileURLWithPath: $0, isDirectory: true) }
-            ?? URL.moviesDirectory.appending(path: "VTVPro", directoryHint: .isDirectory)
+            ?? .desktopDirectory
         if defaults.object(forKey: "volume") != nil { volume = defaults.double(forKey: "volume") }
     }
 
@@ -155,7 +162,7 @@ final class CaptureModel {
         modes = id.flatMap { AVCaptureDevice(uniqueID: $0) }?.videoModes ?? []
         let device = videoDevice
         let saved: VideoMode? = device.flatMap { Self.load("mode.\($0.modelID)") }
-        mode = saved.flatMap { modes.contains($0) ? $0 : nil } ?? modes.best
+        mode = (saved.flatMap { modes.contains($0) ? $0 : nil } ?? modes.best).flatMap { fittingMode($0.resolution, $0.pixelFormat) }
 
         // Use the sound from the same box, unless something else was chosen for it.
         let usb = id.flatMap(USBAddress.init(uniqueID:))
@@ -176,16 +183,38 @@ final class CaptureModel {
         apply()
     }
 
-    func selectMode(resolution: Resolution? = nil, fps: Double? = nil, pixelFormat: UInt32? = nil) {
-        guard !isBusy, let mode else { return }
-        // A new size starts at its fastest rate.
-        let rate = fps ?? (resolution != nil ? .infinity : mode.fps)
-        let size = resolution ?? mode.resolution
-        guard let new = modes.closest(size, fps: rate.isInfinite ? modes.rates(at: size).first ?? 0 : rate,
-                                      pixelFormat: pixelFormat ?? mode.pixelFormat), new != mode else { return }
-        self.mode = new
-        if let device = videoDevice { save(new, "mode.\(device.modelID)") }
+    func selectResolution(_ resolution: Resolution) { changeMode(resolution, mode?.pixelFormat) }
+
+    func selectPixelFormat(_ format: UInt32) { changeMode(mode?.resolution, format) }
+
+    func selectFrameRate(_ choice: FrameRateChoice) {
+        guard !isBusy else { return }
+        frameRate = choice
+        changeMode(mode?.resolution, mode?.pixelFormat)
+    }
+
+    private func changeMode(_ resolution: Resolution?, _ pixelFormat: UInt32?) {
+        guard !isBusy, let resolution, let pixelFormat else { return }
+        let new = fittingMode(resolution, pixelFormat)
+        guard new != mode else { return }
+        mode = new
+        if let new, let device = videoDevice { save(new, "mode.\(device.modelID)") }
         apply()
+    }
+
+    /// The device mode for the frame rate choice. Source and film rates need the fastest one.
+    private func fittingMode(_ resolution: Resolution, _ pixelFormat: UInt32) -> VideoMode? {
+        let fastest = modes.rates(at: resolution).first ?? 0
+        switch frameRate {
+        case .signal(let fps):
+            // Not every size has every rate; use the nearest it does have.
+            let new = modes.closest(resolution, fps: fps, pixelFormat: pixelFormat)
+            if let new, new.fps != fps { frameRate = .signal(new.fps) }
+            return new
+        case .film where !SourceRate.carriesFilm(fastest): frameRate = .source
+        case .film, .source: break
+        }
+        return modes.closest(resolution, fps: fastest, pixelFormat: pixelFormat)
     }
 
     private func apply() {
@@ -230,7 +259,7 @@ final class CaptureModel {
         }
         guard let url = newFile(settings.effectiveContainer.rawValue) else { return }
         recordingURL = url
-        engine.startRecording(to: url, settings: settings, fps: mode.fps, hasAudio: audioID != nil && !microphoneDenied)
+        engine.startRecording(to: url, settings: settings, fps: mode.fps, choice: frameRate, hasAudio: audioID != nil && !microphoneDenied)
         recordingState = .recording
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled, .idleSystemSleepDisabled], reason: "Recording video")
     }
@@ -274,8 +303,10 @@ final class CaptureModel {
     private func newFile(_ ext: String) -> URL? {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            // Looking inside makes macOS ask for Desktop or Documents access now, not mid-recording.
+            _ = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = "VTVPro can’t save to “\(folder.lastPathComponent)”. Allow it under Files & Folders in Privacy & Security, or choose another folder.\n\n\(error.localizedDescription)"
             return nil
         }
         let name = RecordingSettings.fileName(date: .now, extension: ext)

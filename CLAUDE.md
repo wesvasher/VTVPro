@@ -9,7 +9,8 @@ Native macOS (15+) SwiftUI and AVFoundation video capture app. Public repo, Poly
 ## Layout
 - `VTVPro/App`: `CaptureModel` (all UI state, main actor) and the app entry point.
 - `VTVPro/Capture`: `CaptureEngine` (session and frames, on two queues), `Recorder` (one AVAssetWriter file), `VideoMode`, `RecordingSettings`.
-- `VTVPro/Capture/FilmCadence`: true 24 fps recording. `RepeatDetector` compares sampled rows with the previous frame (the MS2131's repeats are bit-exact); `FilmCadence` puts new frames on an even 24 or 23.976 timeline that follows the real clock. `Recorder` applies it.
+- `VTVPro/Capture/FrameCadence`: `RepeatDetector` compares each frame with the one before (the MS2131's repeats are bit-exact); `FrameCadence` puts new frames on an even timeline that follows the real clock. `Recorder` applies it, and goes back to every frame if a Source recording speeds up.
+- `VTVPro/Capture/SourceRate`: `SourceRateDetector` works out the source's rate, and `FrameRateChoice` is the frame rate menu (Source by default).
 - `VTVPro/UVC`: hardware image controls through USB control requests. The app isn't sandboxed, partly for this.
 - `VTVPro/Views`: SwiftUI.
 
