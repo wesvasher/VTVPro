@@ -57,6 +57,6 @@ With a 24 fps camera, that device drops about one frame in four at 4K, so motion
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE). You may use, change and share VTVPro for any noncommercial purpose. Selling it, or using it commercially, isn't allowed without permission.
+[MIT with the Commons Clause](LICENSE). Use VTVPro for anything you like, including paid work, and share or change it freely. The recordings you make are yours. The one thing you can't do is sell VTVPro itself, or a product or service that is mostly VTVPro.
 
-The source is public, but because commercial use is restricted this isn't an "open source" license by the Open Source Initiative's definition.
+The source is public, but because selling is restricted this isn't an "open source" license by the Open Source Initiative's definition. Version 0.1.0 came with a stricter noncommercial license; you may use it under these terms instead.

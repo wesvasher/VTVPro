@@ -9,8 +9,8 @@ configFiles:
   Release: Config/Signing.xcconfig
 settings:
   base:
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.1.1"
+    CURRENT_PROJECT_VERSION: "2"
     SWIFT_VERSION: "6.0"
 targets:
   VTVPro:
@@ -25,7 +25,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: VTVPro
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.video
-        INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 Wes Vasher. PolyForm Noncommercial License 1.0.0."
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026 Wes Vasher. MIT License with the Commons Clause."
         INFOPLIST_KEY_NSCameraUsageDescription: "VTVPro shows and records video from the capture device or camera you choose."
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "VTVPro records audio from the capture device or microphone you choose."
         INFOPLIST_KEY_NSDesktopFolderUsageDescription: "VTVPro saves your recordings and snapshots to the Desktop unless you choose another folder."

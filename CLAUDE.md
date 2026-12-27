@@ -1,6 +1,6 @@
 # VTVPro
 
-Native macOS (15+) SwiftUI and AVFoundation video capture app. Public repo, PolyForm Noncommercial 1.0.0.
+Native macOS (15+) SwiftUI and AVFoundation video capture app. Public repo, MIT with the Commons Clause (any use, including paid work, but not selling the app).
 
 - The Xcode project is generated from `project.yml` by XcodeGen. Never edit or commit `VTVPro.xcodeproj`.
 - `scripts/build.sh` builds Debug and launches (`--no-open`, `--release`). `scripts/test.sh` runs the tests.
